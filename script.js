@@ -399,47 +399,87 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
 
-    // --- 多項選擇題 (即時計分) ---
+    // --- 多項選擇題 (同字詞訓練一樣：揀題數，一頁一題) ---
     function escapeHtml(t) {
         return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     }
     function displayMcq(mainId, item, backBtnHTML) {
         const themeColor = dataPool[mainId] ? dataPool[mainId].themeColor : 'var(--primary-color)';
         const letters = ['A','B','C','D'];
-        let answered = 0, correct = 0;
-        let html = backBtnHTML + `<h2 style="color:${themeColor};border-bottom:3px solid ${themeColor};">多項選擇題（原創挑戰）</h2>
-        <p>點擊你認為正確的選項，即時計分並附解說。答錯不要緊，看清每個選項錯在哪裏，才是進步的關鍵。</p>
-        <div id="mcq-score" style="font-weight:bold;font-size:1.1rem;margin:15px 0;color:${themeColor};">得分：0 / ${item.questions.length}（已答 0 題）</div>`;
-        item.questions.forEach(function(q, qi) {
-            html += `<div class="mcq-block" style="margin-bottom:25px;padding:15px;border:1px solid #e0e0e0;border-radius:8px;">
-                <h4 style="color:${themeColor};">${qi+1}. ${escapeHtml(q.q)}</h4>
-                <div class="mcq-options" data-qi="${qi}" style="display:flex;flex-direction:column;gap:10px;">`;
-            q.options.forEach(function(opt, oi) {
-                html += `<button class="mcq-option" data-qi="${qi}" data-oi="${oi}" style="text-align:left;padding:12px 15px;border:2px solid #dce1e6;border-radius:8px;background:white;cursor:pointer;font-size:1rem;line-height:1.6;">${letters[oi]}. ${escapeHtml(opt)}</button>`;
-            });
-            html += `</div><div class="mcq-feedback" id="mcq-feedback-${qi}" style="display:none;margin-top:12px;padding:15px;border-radius:8px;line-height:1.8;"></div></div>`;
-        });
-        contentContainer.innerHTML = html;
-        document.querySelectorAll('.mcq-option').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                const qi = parseInt(btn.dataset.qi, 10), oi = parseInt(btn.dataset.oi, 10);
-                const q = item.questions[qi];
-                const group = document.querySelectorAll(`.mcq-option[data-qi="${qi}"]`);
-                if (group[0].disabled) return;
-                group.forEach(function(b) {
-                    b.disabled = true; b.style.cursor = 'default';
-                    if (parseInt(b.dataset.oi,10) === q.answer) { b.style.borderColor = '#28a745'; b.style.background = '#e6f4ea'; }
+        const maxQuestions = item.questions.length;
+        contentContainer.innerHTML = backBtnHTML + `
+            <div class="quiz-container">
+                <h2 style="color: ${themeColor}; border-bottom-color: ${themeColor};">${dataPool[mainId].title} - 多項選擇題</h2>
+                <div id="mcq-selection-screen">
+                    <label for="mcq-question-count">請選擇題目數量：</label>
+                    <input type="number" id="mcq-question-count" min="1" max="${maxQuestions}" value="${Math.min(8, maxQuestions)}">
+                    <button id="start-mcq-btn" style="background-color: ${themeColor};">開始挑戰</button>
+                    <p style="color:#666;margin-top:15px;">共 ${maxQuestions} 題，隨機抽取，一頁一題，答完即時睇解說。</p>
+                </div>
+                <div id="mcq-game-screen" style="display:none;"></div>
+            </div>`;
+        document.getElementById('start-mcq-btn').addEventListener('click', function() {
+            let count = parseInt(document.getElementById('mcq-question-count').value, 10);
+            if (isNaN(count) || count < 1) count = 1;
+            if (count > maxQuestions) count = maxQuestions;
+            const questions = shuffleArray([...item.questions]).slice(0, count);
+            let index = 0, correct = 0;
+            document.getElementById('mcq-selection-screen').style.display = 'none';
+            const gameScreen = document.getElementById('mcq-game-screen');
+            gameScreen.style.display = 'block';
+            function showQuestion() {
+                if (index >= questions.length) {
+                    const percentage = ((correct / questions.length) * 100).toFixed(0);
+                    gameScreen.innerHTML = `
+                        <div class="quiz-results">
+                            <h2>訓練完成！</h2>
+                            <p>你的成績：</p>
+                            <div class="final-score" style="color: ${themeColor};">${correct} / ${questions.length}</div>
+                            <div class="final-percentage">準確率：${percentage}%</div>
+                            <button id="restart-mcq-btn" style="background-color: ${themeColor};">再玩一次</button>
+                            <button id="mcq-back-to-hub-btn" style="background-color: ${themeColor}; margin-left: 10px;">返回選單</button>
+                        </div>`;
+                    document.getElementById('restart-mcq-btn').addEventListener('click', function() { displayMcq(mainId, item, backBtnHTML); });
+                    document.getElementById('mcq-back-to-hub-btn').addEventListener('click', function() {
+                        document.querySelector(`[data-sub-id='${currentHubSubId}']`).click();
+                    });
+                    return;
+                }
+                const q = questions[index];
+                let optionsHTML = '';
+                q.options.forEach(function(opt, oi) {
+                    optionsHTML += `<button class="mcq-option" data-oi="${oi}" style="text-align:left;padding:12px 15px;border:2px solid #dce1e6;border-radius:8px;background:white;cursor:pointer;font-size:1rem;line-height:1.6;width:100%;">${letters[oi]}. ${escapeHtml(opt)}</button>`;
                 });
-                const isCorrect = oi === q.answer;
-                if (!isCorrect) { btn.style.borderColor = '#d9534f'; btn.style.background = '#fdecea'; }
-                answered++; if (isCorrect) correct++;
-                const fb = document.getElementById('mcq-feedback-' + qi);
-                fb.style.display = 'block';
-                fb.style.background = isCorrect ? '#f0f9f1' : '#fdf3f3';
-                fb.style.borderLeft = '4px solid ' + (isCorrect ? '#28a745' : '#d9534f');
-                fb.innerHTML = `<strong>${isCorrect ? '✅ 答對了！' : '❌ 答錯了。'}正確答案：${letters[q.answer]}</strong><br><strong>解說：</strong>${escapeHtml(q.explain)}`;
-                document.getElementById('mcq-score').textContent = `得分：${correct} / ${item.questions.length}（已答 ${answered} 題）` + (answered === item.questions.length ? (correct === item.questions.length ? ' 🎉 全部答對！' : ' —— 完成！重溫答錯題目的解說再挑戰自己。') : '');
-            });
+                gameScreen.innerHTML = `
+                    <div class="quiz-progress" style="color: ${themeColor};">第 ${index + 1} / ${questions.length} 題</div>
+                    <div class="quiz-question" style="line-height:1.8;">${escapeHtml(q.q)}</div>
+                    <div style="display:flex;flex-direction:column;gap:10px;margin-top:15px;">${optionsHTML}</div>
+                    <div id="mcq-feedback" style="display:none;margin-top:15px;padding:15px;border-radius:8px;line-height:1.8;"></div>
+                    <button id="mcq-next-btn" style="display:none;margin-top:15px;padding:10px 26px;border:none;border-radius:50px;background:${themeColor};color:white;font-weight:bold;cursor:pointer;font-size:1rem;">${index + 1 >= questions.length ? '睇成績' : '下一題'}</button>`;
+                document.querySelectorAll('.mcq-option').forEach(function(btn) {
+                    btn.addEventListener('click', function() {
+                        const oi = parseInt(btn.dataset.oi, 10);
+                        const group = document.querySelectorAll('.mcq-option');
+                        if (group[0].disabled) return;
+                        group.forEach(function(b) {
+                            b.disabled = true; b.style.cursor = 'default';
+                            if (parseInt(b.dataset.oi, 10) === q.answer) { b.style.borderColor = '#28a745'; b.style.background = '#e6f4ea'; }
+                        });
+                        const isCorrect = oi === q.answer;
+                        if (!isCorrect) { btn.style.borderColor = '#d9534f'; btn.style.background = '#fdecea'; }
+                        if (isCorrect) correct++;
+                        const fb = document.getElementById('mcq-feedback');
+                        fb.style.display = 'block';
+                        fb.style.background = isCorrect ? '#f0f9f1' : '#fdf3f3';
+                        fb.style.borderLeft = '4px solid ' + (isCorrect ? '#28a745' : '#d9534f');
+                        fb.innerHTML = `<strong>${isCorrect ? '✅ 答對了！' : '❌ 答錯了。'}正確答案：${letters[q.answer]}</strong><br><strong>解說：</strong>${escapeHtml(q.explain)}`;
+                        const nextBtn = document.getElementById('mcq-next-btn');
+                        nextBtn.style.display = 'inline-block';
+                        nextBtn.addEventListener('click', function() { index++; showQuestion(); });
+                    });
+                });
+            }
+            showQuestion();
         });
     }
 
