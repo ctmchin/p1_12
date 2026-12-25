@@ -220,6 +220,29 @@ document.addEventListener('DOMContentLoaded', function() {
         ]}
     };
     
+
+    // --- 合併第2至12篇內容 (content-data.js, 原創撰寫) ---
+    if (window.TEXT_CONTENT) {
+        Object.keys(window.TEXT_CONTENT).forEach(function(id) {
+            const c = window.TEXT_CONTENT[id];
+            if (!database[id]) return;
+            const secs = {};
+            secs[id + '.0'] = database[id].sections[id + '.0'];
+            secs[id + '.1'] = { title: "白話精華與段旨", content: c.s1 };
+            secs[id + '.2'] = { title: "重點字詞與文言句式", content: c.s2 };
+            secs[id + '.3'] = { title: "核心思想深度剖析", content: c.s3 };
+            secs[id + '.4'] = { title: "寫作手法與藝術特色", content: c.s4 };
+            secs[id + '.5'] = { title: "現代意義與生活反思", content: c.s5 };
+            secs[id + '.6'] = { title: "互動溫習", type: "hub", items: {
+                "mcq": { title: "多項選擇題", type: "mcq", questions: c.mcq },
+                "lq": { title: "長問答訓練", type: "lq", questions: c.lq },
+                "flashcard": { title: "溫習卡片", type: "flashcard" },
+                "quiz": { title: "字詞訓練", type: "quiz" }
+            }};
+            database[id].sections = secs;
+        });
+    }
+
     // --- DOM Elements ---
     const mainMenuContainer = document.getElementById('main-menu-container');
     const subMenuContainer = document.getElementById('sub-menu-container');
@@ -355,6 +378,10 @@ document.addEventListener('DOMContentLoaded', function() {
             displayFlashcards(mainId, backBtnHTML, item.title);
         } else if (item.type === 'quiz') {
             displayQuizStartScreen(mainId, backBtnHTML, item.title);
+        } else if (item.type === 'mcq') {
+            displayMcq(mainId, item, backBtnHTML);
+        } else if (item.type === 'lq') {
+            displayLq(mainId, item, backBtnHTML);
         } else {
             contentContainer.innerHTML = backBtnHTML + item.content;
         }
@@ -369,6 +396,98 @@ document.addEventListener('DOMContentLoaded', function() {
                 ⬅ 返回互動溫習選單
             </button>
         `;
+    }
+
+
+    // --- 多項選擇題 (即時計分) ---
+    function escapeHtml(t) {
+        return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    function displayMcq(mainId, item, backBtnHTML) {
+        const themeColor = dataPool[mainId] ? dataPool[mainId].themeColor : 'var(--primary-color)';
+        const letters = ['A','B','C','D'];
+        let answered = 0, correct = 0;
+        let html = backBtnHTML + `<h2 style="color:${themeColor};border-bottom:3px solid ${themeColor};">多項選擇題（原創挑戰）</h2>
+        <p>點擊你認為正確的選項，即時計分並附解說。答錯不要緊，看清每個選項錯在哪裏，才是進步的關鍵。</p>
+        <div id="mcq-score" style="font-weight:bold;font-size:1.1rem;margin:15px 0;color:${themeColor};">得分：0 / ${item.questions.length}（已答 0 題）</div>`;
+        item.questions.forEach(function(q, qi) {
+            html += `<div class="mcq-block" style="margin-bottom:25px;padding:15px;border:1px solid #e0e0e0;border-radius:8px;">
+                <h4 style="color:${themeColor};">${qi+1}. ${escapeHtml(q.q)}</h4>
+                <div class="mcq-options" data-qi="${qi}" style="display:flex;flex-direction:column;gap:10px;">`;
+            q.options.forEach(function(opt, oi) {
+                html += `<button class="mcq-option" data-qi="${qi}" data-oi="${oi}" style="text-align:left;padding:12px 15px;border:2px solid #dce1e6;border-radius:8px;background:white;cursor:pointer;font-size:1rem;line-height:1.6;">${letters[oi]}. ${escapeHtml(opt)}</button>`;
+            });
+            html += `</div><div class="mcq-feedback" id="mcq-feedback-${qi}" style="display:none;margin-top:12px;padding:15px;border-radius:8px;line-height:1.8;"></div></div>`;
+        });
+        contentContainer.innerHTML = html;
+        document.querySelectorAll('.mcq-option').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const qi = parseInt(btn.dataset.qi, 10), oi = parseInt(btn.dataset.oi, 10);
+                const q = item.questions[qi];
+                const group = document.querySelectorAll(`.mcq-option[data-qi="${qi}"]`);
+                if (group[0].disabled) return;
+                group.forEach(function(b) {
+                    b.disabled = true; b.style.cursor = 'default';
+                    if (parseInt(b.dataset.oi,10) === q.answer) { b.style.borderColor = '#28a745'; b.style.background = '#e6f4ea'; }
+                });
+                const isCorrect = oi === q.answer;
+                if (!isCorrect) { btn.style.borderColor = '#d9534f'; btn.style.background = '#fdecea'; }
+                answered++; if (isCorrect) correct++;
+                const fb = document.getElementById('mcq-feedback-' + qi);
+                fb.style.display = 'block';
+                fb.style.background = isCorrect ? '#f0f9f1' : '#fdf3f3';
+                fb.style.borderLeft = '4px solid ' + (isCorrect ? '#28a745' : '#d9534f');
+                fb.innerHTML = `<strong>${isCorrect ? '✅ 答對了！' : '❌ 答錯了。'}正確答案：${letters[q.answer]}</strong><br><strong>解說：</strong>${escapeHtml(q.explain)}`;
+                document.getElementById('mcq-score').textContent = `得分：${correct} / ${item.questions.length}（已答 ${answered} 題）` + (answered === item.questions.length ? (correct === item.questions.length ? ' 🎉 全部答對！' : ' —— 完成！重溫答錯題目的解說再挑戰自己。') : '');
+            });
+        });
+    }
+
+    // --- 長問答訓練 (關鍵詞計分) ---
+    function normalizeAnswer(t) {
+        return String(t).replace(/[\s，。、；：？！「」『』（）()《》〈〉·—…,.!?;:'"\-]/g, '');
+    }
+    function displayLq(mainId, item, backBtnHTML) {
+        const themeColor = dataPool[mainId] ? dataPool[mainId].themeColor : 'var(--primary-color)';
+        let html = backBtnHTML + `<h2 style="color:${themeColor};border-bottom:3px solid ${themeColor};">DSE 題型：原創長問答訓練</h2>
+        <p>作答長題目時，緊記要<strong>「引文」+「解釋」+「申述／例子」</strong>。在下方輸入你的答案，按「關鍵詞計分」，系統會檢查你有沒有寫中每個評分點的關鍵詞，每中一組得一分。計分只看關鍵詞，真正的考試還要看論述是否完整，所以計分後請對照參考答案自我檢視。</p>`;
+        item.questions.forEach(function(q, qi) {
+            html += `<div style="margin-bottom:35px;padding:15px;border:1px solid #e0e0e0;border-radius:8px;">
+                <h4 style="color:${themeColor};">題目${['一','二','三','四'][qi] || (qi+1)}（${q.marks}分）</h4>
+                <p style="line-height:1.8;">${escapeHtml(q.q)}</p>
+                <textarea id="lq-input-${qi}" rows="6" placeholder="在此輸入你的答案，記得引用原文並加以解釋……" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #dce1e6;border-radius:8px;font-size:1rem;line-height:1.7;font-family:inherit;"></textarea>
+                <button class="lq-check" data-qi="${qi}" style="margin-top:10px;padding:10px 22px;border:none;border-radius:50px;background:${themeColor};color:white;font-weight:bold;cursor:pointer;font-size:1rem;">關鍵詞計分</button>
+                <div id="lq-result-${qi}" style="display:none;margin-top:12px;padding:15px;background:#f4f6f8;border-left:4px solid ${themeColor};border-radius:8px;line-height:1.9;"></div>
+                <details style="cursor:pointer;margin-top:15px;">
+                    <summary style="color:${themeColor};font-weight:bold;padding:10px;background-color:#f0f2f5;border-radius:5px;">點擊查看 參考答案與評分準則</summary>
+                    <div style="background-color:#fff;padding:15px;border:1px solid #ddd;margin-top:10px;line-height:1.8;">${q.model}</div>
+                </details>
+            </div>`;
+        });
+        contentContainer.innerHTML = html;
+        document.querySelectorAll('.lq-check').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const qi = parseInt(btn.dataset.qi, 10);
+                const q = item.questions[qi];
+                const text = normalizeAnswer(document.getElementById('lq-input-' + qi).value);
+                const resultEl = document.getElementById('lq-result-' + qi);
+                if (!text) {
+                    resultEl.style.display = 'block';
+                    resultEl.innerHTML = '你還未輸入答案。先試着寫幾句，引用原文再解釋，然後再計分。';
+                    return;
+                }
+                let hit = 0; const hitList = [], missList = [];
+                q.keywords.forEach(function(group) {
+                    const found = group.find(function(kw) { return text.includes(normalizeAnswer(kw)); });
+                    if (found) { hit++; hitList.push(found); } else { missList.push(group[0]); }
+                });
+                const scaled = Math.round(hit / q.keywords.length * q.marks);
+                resultEl.style.display = 'block';
+                resultEl.innerHTML = `<strong>關鍵詞得分：${hit} / ${q.keywords.length} 組（約 ${scaled} / ${q.marks} 分）</strong><br>` +
+                    (hitList.length ? `✅ 已寫中的評分點：${hitList.map(escapeHtml).join('、')}<br>` : '') +
+                    (missList.length ? `⬜ 未寫中的評分點（提示詞）：${missList.map(escapeHtml).join('、')}<br>想想這些要點如何扣連題目，補寫後再計一次分。` : '🎉 全部評分點都寫中了！再對照參考答案，看看論述是否同樣完整。');
+            });
+        });
     }
 
     // --- Flashcard Logic ---
