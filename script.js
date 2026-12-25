@@ -226,6 +226,15 @@ document.addEventListener('DOMContentLoaded', function() {
         Object.keys(window.TEXT_CONTENT).forEach(function(id) {
             const c = window.TEXT_CONTENT[id];
             if (!database[id]) return;
+            if (id === '1') {
+                database[id].sections['1.6'] = { title: "互動溫習", type: "hub", items: {
+                    "mcq": { title: "多項選擇題", type: "mcq", questions: c.mcq },
+                    "lq": { title: "長問答訓練", type: "lq", questions: c.lq },
+                    "flashcard": { title: "溫習卡片", type: "flashcard" },
+                    "quiz": { title: "字詞訓練", type: "quiz" }
+                }};
+                return;
+            }
             const secs = {};
             secs[id + '.0'] = database[id].sections[id + '.0'];
             secs[id + '.1'] = { title: "白話精華與段旨", content: c.s1 };
@@ -673,8 +682,15 @@ document.addEventListener('DOMContentLoaded', function() {
             feedbackEl.innerHTML = `❌ 答錯了！<br>正確答案是：${correctAnswers.join(' 或 ')}`;
         }
         feedbackEl.style.display = 'block';
-        currentQuestionIndex++;
-        setTimeout(displayQuestion, 2000);
+        const nextBtn = document.createElement('button');
+        nextBtn.textContent = currentQuestionIndex + 1 >= currentQuizQuestions.length ? '睇成績' : '下一題';
+        nextBtn.style.cssText = 'margin-top:15px;padding:10px 26px;border:none;border-radius:50px;color:white;font-weight:bold;cursor:pointer;font-size:1rem;background:' + dataPool[currentArticleId].themeColor;
+        feedbackEl.appendChild(document.createElement('br'));
+        feedbackEl.appendChild(nextBtn);
+        nextBtn.addEventListener('click', function() {
+            currentQuestionIndex++;
+            displayQuestion();
+        });
     }
 
     function displayResults() {
